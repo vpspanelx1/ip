@@ -7,8 +7,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <meta name="description" content="A clean single-file page that fetches and displays your IP and network information from api.infoip.io." />
   <link rel="preconnect" href="https://api.infoip.io" />
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
   <style>
-    /* Simple shimmer for skeletons */
     .shimmer {
       position: relative;
       overflow: hidden;
@@ -26,7 +28,6 @@
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900 antialiased transition-colors duration-300">
   <div class="max-w-6xl mx-auto p-6">
-    <!-- Header -->
     <header class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div>
         <h1 class="text-3xl font-bold tracking-tight">IP & Network Info</h1>
@@ -39,7 +40,6 @@
       </div>
     </header>
 
-    <!-- Highlight cards -->
     <section class="grid md:grid-cols-3 gap-4 mt-6" id="highlights">
       <div class="rounded-2xl p-5 bg-white shadow-sm border">
         <div class="text-sm text-slate-500">Your IP</div>
@@ -55,13 +55,10 @@
       </div>
     </section>
 
-    <!-- Map & actions -->
     <section class="mt-6 grid lg:grid-cols-3 gap-4" id="mapSection">
       <div class="lg:col-span-2 rounded-2xl bg-white border shadow-sm p-4">
         <h2 class="text-lg font-semibold">Map</h2>
-        <div id="mapHolder" class="mt-3 aspect-video rounded-xl bg-slate-100 flex items-center justify-center text-slate-400">
-          <div class="w-full h-full shimmer rounded-xl"></div>
-        </div>
+        <div id="mapHolder" class="mt-3 aspect-video rounded-xl bg-slate-100"></div>
         <div id="mapLinkWrap" class="mt-3 hidden">
           <a id="mapLink" target="_blank" class="text-sm underline">Open in OpenStreetMap</a>
         </div>
@@ -76,7 +73,6 @@
       </div>
     </section>
 
-    <!-- Raw data -->
     <section class="mt-6 rounded-2xl bg-white border shadow-sm">
       <div class="p-4 flex items-center justify-between">
         <h2 class="text-lg font-semibold">All Fields</h2>
@@ -92,7 +88,6 @@
               </tr>
             </thead>
             <tbody id="kvTable">
-              <!-- rows injected here -->
               <tr>
                 <td class="px-4 py-2 text-slate-400">Loading…</td>
                 <td class="px-4 py-2 text-slate-400">Please wait</td>
@@ -103,7 +98,6 @@
       </div>
     </section>
 
-    <!-- Footer -->
     <footer class="mt-8 text-center text-xs text-slate-400">
       Built with ❤️ using vanilla JS & Tailwind. No tracking.
     </footer>
@@ -111,8 +105,6 @@
 
   <script>
     const $ = (sel) => document.querySelector(sel);
-
-    // Theme handling (persists to localStorage)
     const root = document.documentElement;
     const savedTheme = localStorage.getItem('theme') || 'light';
     setTheme(savedTheme);
@@ -133,7 +125,6 @@
       localStorage.setItem('theme', mode);
     }
 
-    // Fetch & render
     async function fetchInfo() {
       setLoading(true);
       try {
@@ -150,7 +141,6 @@
     }
 
     function setLoading(on) {
-      // Toggle shimmer placeholders
       ['#ip','#location','#org'].forEach(sel => {
         const el = $(sel);
         if (on) {
@@ -162,9 +152,8 @@
           el.style.minHeight = '';
         }
       });
-      const mapHolder = $('#mapHolder');
       if (on) {
-        mapHolder.innerHTML = '<div class="w-full h-full shimmer rounded-xl"></div>';
+        $('#mapHolder').innerHTML = '<div class="w-full h-full shimmer rounded-xl"></div>';
       }
     }
 
@@ -178,24 +167,21 @@
     }
 
     function renderData(d) {
-      // Highlights (best-effort, keys may differ across APIs)
       const ip = d.ip || d.query || d.address || d.client_ip || 'Unknown';
       const city = d.city || d.town || d.locality || '';
       const region = d.region || d.regionName || d.state || '';
       const country = d.country || d.countryName || d.country_code || '';
       const org = d.org || d.as || d.asn || d.isp || '—';
-      const loc = d.loc || d.location || d.ll || d.latitude && d.longitude ? `${d.latitude},${d.longitude}` : '';
+      const loc = d.loc || d.location || d.ll || (d.latitude && d.longitude ? `${d.latitude},${d.longitude}` : '');
 
       $('#ip').textContent = ip;
       $('#location').textContent = [city, region, country].filter(Boolean).join(', ') || '—';
       $('#org').textContent = String(org);
 
-      // Key/Value table
       const kv = Object.entries(d);
       const rows = kv.map(([k,v]) => `<tr class="odd:bg-slate-50"><td class="px-4 py-2 font-medium whitespace-nowrap">${escapeHTML(k)}</td><td class="px-4 py-2 break-all">${escapeHTML(typeof v === 'object' ? JSON.stringify(v) : String(v))}</td></tr>`).join('');
       $('#kvTable').innerHTML = rows || '<tr><td class="px-4 py-2">—</td><td class="px-4 py-2">—</td></tr>';
 
-      // Map link if we have lat,lon in any common format
       let lat = null, lon = null;
       if (typeof loc === 'string' && loc.includes(',')) {
         const [a,b] = loc.split(',').map(s => parseFloat(String(s).trim()));
@@ -206,8 +192,13 @@
       }
 
       if (lat !== null && lon !== null) {
+        $('#mapHolder').innerHTML = '';
+        const map = L.map('mapHolder').setView([lat, lon], 10);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+        L.marker([lat, lon]).addTo(map);
         const url = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}&zoom=10&layers=M`;
-        $('#mapHolder').innerHTML = `<iframe title="Map" src="${url}" class="w-full h-full rounded-xl border"></iframe>`;
         $('#mapLink').href = url;
         $('#mapLinkWrap').classList.remove('hidden');
       } else {
@@ -215,7 +206,6 @@
         $('#mapLinkWrap').classList.add('hidden');
       }
 
-      // Copy button binds to current IP
       $('#copyBtn').onclick = async () => {
         try {
           await navigator.clipboard.writeText(ip);
@@ -226,7 +216,6 @@
       };
     }
 
-    // Simple filter for the KV table
     $('#search').addEventListener('input', (e) => {
       const q = e.target.value.toLowerCase();
       const rows = Array.from(document.querySelectorAll('#kvTable tr'));
@@ -236,10 +225,8 @@
       });
     });
 
-    // Refresh
     $('#refreshBtn').addEventListener('click', fetchInfo);
 
-    // Tiny toast
     function toast(msg) {
       const t = document.createElement('div');
       t.textContent = msg;
@@ -257,7 +244,6 @@
         .replaceAll("'", '&#039;');
     }
 
-    // Kick off
     fetchInfo();
   </script>
 </body>
