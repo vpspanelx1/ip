@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IP & Network Info – InfoIP Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="description" content="A clean single-file page that fetches and displays your IP and network information from api.infoip.io." />
+  <link rel="preconnect" href="https://api.infoip.io" />
+  <style>
+    /* Simple shimmer for skeletons */
+    .shimmer {
+      position: relative;
+      overflow: hidden;
+    }
+    .shimmer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      transform: translateX(-100%);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+      animation: shimmer 1.6s infinite;
+    }
+    @keyframes shimmer { 100% { transform: translateX(100%); } }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased transition-colors duration-300">
+  <div class="max-w-6xl mx-auto p-6">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold tracking-tight">IP & Network Info</h1>
+        <p class="text-slate-500">Powered by <a href="https://api.infoip.io/" target="_blank" class="underline hover:no-underline">api.infoip.io</a></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="refreshBtn" class="px-3 py-2 rounded-2xl bg-slate-900 text-white shadow hover:opacity-90">Refresh</button>
+        <button id="copyBtn" class="px-3 py-2 rounded-2xl bg-white shadow border hover:bg-slate-50">Copy IP</button>
+        <button id="themeBtn" class="px-3 py-2 rounded-2xl bg-white shadow border hover:bg-slate-50" title="Toggle dark mode">🌗 Theme</button>
+      </div>
+    </header>
+
+    <!-- Highlight cards -->
+    <section class="grid md:grid-cols-3 gap-4 mt-6" id="highlights">
+      <div class="rounded-2xl p-5 bg-white shadow-sm border">
+        <div class="text-sm text-slate-500">Your IP</div>
+        <div id="ip" class="text-2xl font-semibold mt-1 shimmer h-8 rounded"></div>
+      </div>
+      <div class="rounded-2xl p-5 bg-white shadow-sm border">
+        <div class="text-sm text-slate-500">Location</div>
+        <div id="location" class="text-2xl font-semibold mt-1 shimmer h-8 rounded"></div>
+      </div>
+      <div class="rounded-2xl p-5 bg-white shadow-sm border">
+        <div class="text-sm text-slate-500">Organization</div>
+        <div id="org" class="text-2xl font-semibold mt-1 shimmer h-8 rounded"></div>
+      </div>
+    </section>
+
+    <!-- Map & actions -->
+    <section class="mt-6 grid lg:grid-cols-3 gap-4" id="mapSection">
+      <div class="lg:col-span-2 rounded-2xl bg-white border shadow-sm p-4">
+        <h2 class="text-lg font-semibold">Map</h2>
+        <div id="mapHolder" class="mt-3 aspect-video rounded-xl bg-slate-100 flex items-center justify-center text-slate-400">
+          <div class="w-full h-full shimmer rounded-xl"></div>
+        </div>
+        <div id="mapLinkWrap" class="mt-3 hidden">
+          <a id="mapLink" target="_blank" class="text-sm underline">Open in OpenStreetMap</a>
+        </div>
+      </div>
+      <div class="rounded-2xl bg-white border shadow-sm p-4">
+        <h2 class="text-lg font-semibold">Quick Actions</h2>
+        <ul class="mt-3 space-y-2 text-sm">
+          <li>• Copy your public IP to clipboard</li>
+          <li>• Refresh to re-fetch from API</li>
+          <li>• Toggle light/dark theme</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Raw data -->
+    <section class="mt-6 rounded-2xl bg-white border shadow-sm">
+      <div class="p-4 flex items-center justify-between">
+        <h2 class="text-lg font-semibold">All Fields</h2>
+        <input id="search" type="search" placeholder="Filter fields…" class="px-3 py-2 rounded-xl border w-56 text-sm" />
+      </div>
+      <div class="border-t">
+        <div class="max-h-[420px] overflow-auto">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 sticky top-0">
+              <tr>
+                <th class="text-left px-4 py-2 border-b">Key</th>
+                <th class="text-left px-4 py-2 border-b">Value</th>
+              </tr>
+            </thead>
+            <tbody id="kvTable">
+              <!-- rows injected here -->
+              <tr>
+                <td class="px-4 py-2 text-slate-400">Loading…</td>
+                <td class="px-4 py-2 text-slate-400">Please wait</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="mt-8 text-center text-xs text-slate-400">
+      Built with ❤️ using vanilla JS & Tailwind. No tracking.
+    </footer>
+  </div>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+
+    // Theme handling (persists to localStorage)
+    const root = document.documentElement;
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    setTheme(savedTheme);
+    $('#themeBtn').addEventListener('click', () => {
+      const next = root.classList.contains('dark') ? 'light' : 'dark';
+      setTheme(next);
+    });
+    function setTheme(mode) {
+      if (mode === 'dark') {
+        root.classList.add('dark');
+        document.body.classList.remove('bg-slate-50', 'text-slate-900');
+        document.body.classList.add('bg-slate-900', 'text-slate-100');
+      } else {
+        root.classList.remove('dark');
+        document.body.classList.add('bg-slate-50', 'text-slate-900');
+        document.body.classList.remove('bg-slate-900', 'text-slate-100');
+      }
+      localStorage.setItem('theme', mode);
+    }
+
+    // Fetch & render
+    async function fetchInfo() {
+      setLoading(true);
+      try {
+        const res = await fetch('https://api.infoip.io/', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Network error: ' + res.status);
+        const data = await res.json();
+        renderData(data);
+      } catch (err) {
+        console.error(err);
+        renderError(err.message || 'Failed to load data');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function setLoading(on) {
+      // Toggle shimmer placeholders
+      ['#ip','#location','#org'].forEach(sel => {
+        const el = $(sel);
+        if (on) {
+          el.classList.add('shimmer');
+          el.textContent = '';
+          el.style.minHeight = '2rem';
+        } else {
+          el.classList.remove('shimmer');
+          el.style.minHeight = '';
+        }
+      });
+      const mapHolder = $('#mapHolder');
+      if (on) {
+        mapHolder.innerHTML = '<div class="w-full h-full shimmer rounded-xl"></div>';
+      }
+    }
+
+    function renderError(msg) {
+      $('#ip').textContent = '—';
+      $('#location').textContent = '—';
+      $('#org').textContent = '—';
+      $('#kvTable').innerHTML = `<tr><td class="px-4 py-3 text-rose-600 font-medium">Error</td><td class="px-4 py-3 text-rose-600">${msg}</td></tr>`;
+      $('#mapLinkWrap').classList.add('hidden');
+      $('#mapHolder').innerHTML = '<div class="w-full h-full flex items-center justify-center text-slate-400">No map</div>';
+    }
+
+    function renderData(d) {
+      // Highlights (best-effort, keys may differ across APIs)
+      const ip = d.ip || d.query || d.address || d.client_ip || 'Unknown';
+      const city = d.city || d.town || d.locality || '';
+      const region = d.region || d.regionName || d.state || '';
+      const country = d.country || d.countryName || d.country_code || '';
+      const org = d.org || d.as || d.asn || d.isp || '—';
+      const loc = d.loc || d.location || d.ll || d.latitude && d.longitude ? `${d.latitude},${d.longitude}` : '';
+
+      $('#ip').textContent = ip;
+      $('#location').textContent = [city, region, country].filter(Boolean).join(', ') || '—';
+      $('#org').textContent = String(org);
+
+      // Key/Value table
+      const kv = Object.entries(d);
+      const rows = kv.map(([k,v]) => `<tr class="odd:bg-slate-50"><td class="px-4 py-2 font-medium whitespace-nowrap">${escapeHTML(k)}</td><td class="px-4 py-2 break-all">${escapeHTML(typeof v === 'object' ? JSON.stringify(v) : String(v))}</td></tr>`).join('');
+      $('#kvTable').innerHTML = rows || '<tr><td class="px-4 py-2">—</td><td class="px-4 py-2">—</td></tr>';
+
+      // Map link if we have lat,lon in any common format
+      let lat = null, lon = null;
+      if (typeof loc === 'string' && loc.includes(',')) {
+        const [a,b] = loc.split(',').map(s => parseFloat(String(s).trim()));
+        if (!Number.isNaN(a) && !Number.isNaN(b)) { lat = a; lon = b; }
+      } else if (Array.isArray(d.ll) && d.ll.length === 2) {
+        lat = parseFloat(d.ll[0]);
+        lon = parseFloat(d.ll[1]);
+      }
+
+      if (lat !== null && lon !== null) {
+        const url = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}&zoom=10&layers=M`;
+        $('#mapHolder').innerHTML = `<iframe title="Map" src="${url}" class="w-full h-full rounded-xl border"></iframe>`;
+        $('#mapLink').href = url;
+        $('#mapLinkWrap').classList.remove('hidden');
+      } else {
+        $('#mapHolder').innerHTML = '<div class="w-full h-full flex items-center justify-center text-slate-400">Location unavailable</div>';
+        $('#mapLinkWrap').classList.add('hidden');
+      }
+
+      // Copy button binds to current IP
+      $('#copyBtn').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(ip);
+          toast('IP copied to clipboard');
+        } catch (_) {
+          toast('Failed to copy');
+        }
+      };
+    }
+
+    // Simple filter for the KV table
+    $('#search').addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      const rows = Array.from(document.querySelectorAll('#kvTable tr'));
+      rows.forEach(r => {
+        const text = r.textContent.toLowerCase();
+        r.style.display = text.includes(q) ? '' : 'none';
+      });
+    });
+
+    // Refresh
+    $('#refreshBtn').addEventListener('click', fetchInfo);
+
+    // Tiny toast
+    function toast(msg) {
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 px-3 py-2 rounded-xl bg-black/80 text-white text-sm shadow z-50';
+      document.body.appendChild(t);
+      setTimeout(() => t.remove(), 1800);
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    // Kick off
+    fetchInfo();
+  </script>
+</body>
+</html>
